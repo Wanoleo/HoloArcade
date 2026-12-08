@@ -1,0 +1,1093 @@
+{
+  "created_at": "2026-12-08T14:47:49.738166+00:00",
+  "note": "Automatic reference labels are ESTIMATED labels from a template matcher built on the labeled training recordings. They are not independently verified human ground truth. The matcher never uses KNN, SVM or Random Forest predictions.",
+  "parameters": {
+    "prototypes_per_class": 10,
+    "distance_quantile": 0.97,
+    "distance_limit_calibration": "one limit for all gestures, from held-out recording groups",
+    "max_distance_ratio": 0.8,
+    "z_weight": 0.5,
+    "angle_weight": 0.6,
+    "rotation_invariant": false
+  },
+  "design_selection_disclosure": "Compared on this same grouped validation: (a) keeping in-plane orientation vs a rotation-normalized variant (rotation-normalized: lower accepted accuracy, rejected); (b) distance limits from training samples (original) vs from held-out recording groups (adopted after the live two_fingers defect). Both variants of (b) are reported below. The figures may therefore be slightly optimistic.",
+  "dataset": {
+    "cleaned_observations": 7457,
+    "recording_groups": [
+      "s1/user1",
+      "s1/user2",
+      "s1/user3",
+      "s2/user1",
+      "s2/user2",
+      "s2/user3",
+      "s3/user1",
+      "s4/user1",
+      "s5/user1",
+      "s6/user1"
+    ],
+    "hands": {
+      "Left": 4682,
+      "Right": 2775
+    },
+    "per_class": {
+      "open_palm": 1149,
+      "fist": 1347,
+      "pointing": 1385,
+      "thumbs_up": 1377,
+      "pinch": 1237,
+      "two_fingers": 962
+    }
+  },
+  "grouped_validation": {
+    "observations": 7457,
+    "accepted": 6077,
+    "rejected": 1380,
+    "coverage": 0.8149389835054311,
+    "accuracy_on_accepted": 0.9664308046733585,
+    "macro_f1_on_accepted": 0.9656879752581814,
+    "per_class": {
+      "open_palm": {
+        "precision": 0.9900900900900901,
+        "recall": 0.9990909090909091,
+        "f1": 0.9945701357466064,
+        "support_accepted": 1100,
+        "support_total": 1149,
+        "coverage": 0.9573542210617929
+      },
+      "fist": {
+        "precision": 0.9876308277830638,
+        "recall": 0.9637883008356546,
+        "f1": 0.9755639097744361,
+        "support_accepted": 1077,
+        "support_total": 1347,
+        "coverage": 0.799554565701559
+      },
+      "pointing": {
+        "precision": 0.926006528835691,
+        "recall": 0.9053191489361702,
+        "f1": 0.9155459924690694,
+        "support_accepted": 940,
+        "support_total": 1385,
+        "coverage": 0.6787003610108303
+      },
+      "thumbs_up": {
+        "precision": 0.9533275713050994,
+        "recall": 0.9516824849007766,
+        "f1": 0.9525043177892919,
+        "support_accepted": 1159,
+        "support_total": 1377,
+        "coverage": 0.8416848220769789
+      },
+      "pinch": {
+        "precision": 0.9367945823927766,
+        "recall": 0.9857482185273159,
+        "f1": 0.9606481481481481,
+        "support_accepted": 842,
+        "support_total": 1237,
+        "coverage": 0.6806790622473726
+      },
+      "two_fingers": {
+        "precision": 0.9979035639412998,
+        "recall": 0.9927007299270073,
+        "f1": 0.9952953476215368,
+        "support_accepted": 959,
+        "support_total": 962,
+        "coverage": 0.9968814968814969
+      }
+    },
+    "per_hand": {
+      "Left": {
+        "observations": 4682,
+        "coverage": 0.8325501922255446,
+        "accuracy_on_accepted": 0.969471523858389
+      },
+      "Right": {
+        "observations": 2775,
+        "coverage": 0.7852252252252252,
+        "accuracy_on_accepted": 0.960991280403855
+      }
+    },
+    "per_class_and_hand": {
+      "open_palm": {
+        "Left": {
+          "observations": 757,
+          "coverage": 0.9379128137384413,
+          "accuracy_on_accepted": 0.9985915492957746
+        },
+        "Right": {
+          "observations": 392,
+          "coverage": 0.9948979591836735,
+          "accuracy_on_accepted": 1.0
+        }
+      },
+      "fist": {
+        "Left": {
+          "observations": 922,
+          "coverage": 0.8015184381778742,
+          "accuracy_on_accepted": 0.9499323410013532
+        },
+        "Right": {
+          "observations": 425,
+          "coverage": 0.7952941176470588,
+          "accuracy_on_accepted": 0.9940828402366864
+        }
+      },
+      "pointing": {
+        "Left": {
+          "observations": 809,
+          "coverage": 0.7490729295426453,
+          "accuracy_on_accepted": 0.9092409240924092
+        },
+        "Right": {
+          "observations": 576,
+          "coverage": 0.5798611111111112,
+          "accuracy_on_accepted": 0.8982035928143712
+        }
+      },
+      "thumbs_up": {
+        "Left": {
+          "observations": 750,
+          "coverage": 0.8906666666666667,
+          "accuracy_on_accepted": 0.9865269461077845
+        },
+        "Right": {
+          "observations": 627,
+          "coverage": 0.7830940988835726,
+          "accuracy_on_accepted": 0.9042769857433809
+        }
+      },
+      "pinch": {
+        "Left": {
+          "observations": 698,
+          "coverage": 0.6174785100286533,
+          "accuracy_on_accepted": 0.9767981438515081
+        },
+        "Right": {
+          "observations": 539,
+          "coverage": 0.7625231910946196,
+          "accuracy_on_accepted": 0.9951338199513382
+        }
+      },
+      "two_fingers": {
+        "Left": {
+          "observations": 746,
+          "coverage": 0.9973190348525469,
+          "accuracy_on_accepted": 0.9905913978494624
+        },
+        "Right": {
+          "observations": 216,
+          "coverage": 0.9953703703703703,
+          "accuracy_on_accepted": 1.0
+        }
+      }
+    },
+    "rejections_by_true_class": {
+      "open_palm": 49,
+      "fist": 270,
+      "pointing": 445,
+      "thumbs_up": 218,
+      "pinch": 395,
+      "two_fingers": 3
+    },
+    "confusion_matrix_accepted": {
+      "rows_true": [
+        "open_palm",
+        "fist",
+        "pointing",
+        "thumbs_up",
+        "pinch",
+        "two_fingers"
+      ],
+      "cols_reference": [
+        "open_palm",
+        "fist",
+        "pointing",
+        "thumbs_up",
+        "pinch",
+        "two_fingers"
+      ],
+      "counts": [
+        [
+          1099,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          1038,
+          19,
+          0,
+          20,
+          0
+        ],
+        [
+          0,
+          4,
+          851,
+          54,
+          30,
+          1
+        ],
+        [
+          10,
+          3,
+          37,
+          1103,
+          6,
+          0
+        ],
+        [
+          0,
+          6,
+          6,
+          0,
+          830,
+          0
+        ],
+        [
+          1,
+          0,
+          6,
+          0,
+          0,
+          952
+        ]
+      ]
+    },
+    "scheme": "leave-one-recording-group-out over 12 groups (recorded session x participant); prototypes and distance limits fit on the training groups only",
+    "folds": [
+      {
+        "held_out_group": "s1/user1",
+        "observations": 613,
+        "accepted": 550,
+        "coverage": 0.8972267536704731,
+        "accuracy_on_accepted": 0.9981818181818182
+      },
+      {
+        "held_out_group": "s1/user2",
+        "observations": 803,
+        "accepted": 590,
+        "coverage": 0.7347447073474471,
+        "accuracy_on_accepted": 0.9915254237288136
+      },
+      {
+        "held_out_group": "s1/user3",
+        "observations": 786,
+        "accepted": 693,
+        "coverage": 0.8816793893129771,
+        "accuracy_on_accepted": 0.9913419913419913
+      },
+      {
+        "held_out_group": "s2/user1",
+        "observations": 711,
+        "accepted": 564,
+        "coverage": 0.7932489451476793,
+        "accuracy_on_accepted": 0.875886524822695
+      },
+      {
+        "held_out_group": "s2/user2",
+        "observations": 662,
+        "accepted": 572,
+        "coverage": 0.8640483383685801,
+        "accuracy_on_accepted": 0.9877622377622378
+      },
+      {
+        "held_out_group": "s2/user3",
+        "observations": 672,
+        "accepted": 449,
+        "coverage": 0.6681547619047619,
+        "accuracy_on_accepted": 0.9821826280623608
+      },
+      {
+        "held_out_group": "s3/user1",
+        "observations": 940,
+        "accepted": 721,
+        "coverage": 0.7670212765957447,
+        "accuracy_on_accepted": 0.9292649098474342
+      },
+      {
+        "held_out_group": "s4/user1",
+        "observations": 927,
+        "accepted": 724,
+        "coverage": 0.7810140237324703,
+        "accuracy_on_accepted": 0.9765193370165746
+      },
+      {
+        "held_out_group": "s5/user1",
+        "observations": 939,
+        "accepted": 892,
+        "coverage": 0.9499467518636848,
+        "accuracy_on_accepted": 0.9719730941704036
+      },
+      {
+        "held_out_group": "s6/user1",
+        "observations": 404,
+        "accepted": 322,
+        "coverage": 0.7970297029702971,
+        "accuracy_on_accepted": 0.9565217391304348
+      }
+    ],
+    "live_like_perturbation": {
+      "observations": 7457,
+      "accepted": 5318,
+      "rejected": 2139,
+      "coverage": 0.7131554244334183,
+      "accuracy_on_accepted": 0.9497931553215495,
+      "macro_f1_on_accepted": 0.9475848788520208,
+      "per_class": {
+        "open_palm": {
+          "precision": 0.9862610402355251,
+          "recall": 0.9970238095238095,
+          "f1": 0.9916132215096202,
+          "support_accepted": 1008,
+          "support_total": 1149,
+          "coverage": 0.8772845953002611
+        },
+        "fist": {
+          "precision": 0.9593908629441624,
+          "recall": 0.9208282582216809,
+          "f1": 0.939714108141703,
+          "support_accepted": 821,
+          "support_total": 1347,
+          "coverage": 0.6095025983667409
+        },
+        "pointing": {
+          "precision": 0.9138349514563107,
+          "recall": 0.8745644599303136,
+          "f1": 0.8937685459940653,
+          "support_accepted": 861,
+          "support_total": 1385,
+          "coverage": 0.6216606498194945
+        },
+        "thumbs_up": {
+          "precision": 0.945273631840796,
+          "recall": 0.9481037924151696,
+          "f1": 0.9466865969108121,
+          "support_accepted": 1002,
+          "support_total": 1377,
+          "coverage": 0.7276688453159041
+        },
+        "pinch": {
+          "precision": 0.8838951310861424,
+          "recall": 0.954177897574124,
+          "f1": 0.9176928062216462,
+          "support_accepted": 742,
+          "support_total": 1237,
+          "coverage": 0.5998383185125303
+        },
+        "two_fingers": {
+          "precision": 0.9977298524404086,
+          "recall": 0.994343891402715,
+          "f1": 0.9960339943342776,
+          "support_accepted": 884,
+          "support_total": 962,
+          "coverage": 0.918918918918919
+        }
+      },
+      "per_hand": {
+        "Left": {
+          "observations": 4682,
+          "coverage": 0.7310978214438274,
+          "accuracy_on_accepted": 0.9547180835524394
+        },
+        "Right": {
+          "observations": 2775,
+          "coverage": 0.6828828828828829,
+          "accuracy_on_accepted": 0.9408970976253298
+        }
+      },
+      "per_class_and_hand": {
+        "open_palm": {
+          "Left": {
+            "observations": 757,
+            "coverage": 0.8507265521796565,
+            "accuracy_on_accepted": 0.9953416149068323
+          },
+          "Right": {
+            "observations": 392,
+            "coverage": 0.9285714285714286,
+            "accuracy_on_accepted": 1.0
+          }
+        },
+        "fist": {
+          "Left": {
+            "observations": 922,
+            "coverage": 0.6355748373101953,
+            "accuracy_on_accepted": 0.9078498293515358
+          },
+          "Right": {
+            "observations": 425,
+            "coverage": 0.5529411764705883,
+            "accuracy_on_accepted": 0.9531914893617022
+          }
+        },
+        "pointing": {
+          "Left": {
+            "observations": 809,
+            "coverage": 0.6489493201483313,
+            "accuracy_on_accepted": 0.8895238095238095
+          },
+          "Right": {
+            "observations": 576,
+            "coverage": 0.5833333333333334,
+            "accuracy_on_accepted": 0.8511904761904762
+          }
+        },
+        "thumbs_up": {
+          "Left": {
+            "observations": 750,
+            "coverage": 0.7826666666666666,
+            "accuracy_on_accepted": 0.9727427597955707
+          },
+          "Right": {
+            "observations": 627,
+            "coverage": 0.6618819776714514,
+            "accuracy_on_accepted": 0.9132530120481928
+          }
+        },
+        "pinch": {
+          "Left": {
+            "observations": 698,
+            "coverage": 0.5587392550143266,
+            "accuracy_on_accepted": 0.9512820512820512
+          },
+          "Right": {
+            "observations": 539,
+            "coverage": 0.6530612244897959,
+            "accuracy_on_accepted": 0.9573863636363636
+          }
+        },
+        "two_fingers": {
+          "Left": {
+            "observations": 746,
+            "coverage": 0.9262734584450402,
+            "accuracy_on_accepted": 0.9927641099855282
+          },
+          "Right": {
+            "observations": 216,
+            "coverage": 0.8935185185185185,
+            "accuracy_on_accepted": 1.0
+          }
+        }
+      },
+      "rejections_by_true_class": {
+        "open_palm": 141,
+        "fist": 526,
+        "pointing": 524,
+        "thumbs_up": 375,
+        "pinch": 495,
+        "two_fingers": 78
+      },
+      "confusion_matrix_accepted": {
+        "rows_true": [
+          "open_palm",
+          "fist",
+          "pointing",
+          "thumbs_up",
+          "pinch",
+          "two_fingers"
+        ],
+        "cols_reference": [
+          "open_palm",
+          "fist",
+          "pointing",
+          "thumbs_up",
+          "pinch",
+          "two_fingers"
+        ],
+        "counts": [
+          [
+            1005,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            0,
+            756,
+            17,
+            0,
+            48,
+            0
+          ],
+          [
+            0,
+            12,
+            753,
+            54,
+            41,
+            1
+          ],
+          [
+            12,
+            6,
+            31,
+            950,
+            3,
+            0
+          ],
+          [
+            1,
+            14,
+            19,
+            0,
+            708,
+            0
+          ],
+          [
+            1,
+            0,
+            4,
+            0,
+            0,
+            879
+          ]
+        ]
+      }
+    }
+  },
+  "grouped_validation_previous_in_sample_limits": {
+    "observations": 7457,
+    "accepted": 5543,
+    "rejected": 1914,
+    "coverage": 0.7433284162531849,
+    "accuracy_on_accepted": 0.9682482410247158,
+    "macro_f1_on_accepted": 0.9689422337738457,
+    "per_class": {
+      "open_palm": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support_accepted": 901,
+        "support_total": 1149,
+        "coverage": 0.7841601392515231
+      },
+      "fist": {
+        "precision": 0.9869083585095669,
+        "recall": 0.9655172413793104,
+        "f1": 0.9760956175298805,
+        "support_accepted": 1015,
+        "support_total": 1347,
+        "coverage": 0.7535263548626577
+      },
+      "pointing": {
+        "precision": 0.9313399778516057,
+        "recall": 0.9131378935939196,
+        "f1": 0.9221491228070176,
+        "support_accepted": 921,
+        "support_total": 1385,
+        "coverage": 0.6649819494584838
+      },
+      "thumbs_up": {
+        "precision": 0.949200376293509,
+        "recall": 0.9573055028462998,
+        "f1": 0.9532357109116675,
+        "support_accepted": 1054,
+        "support_total": 1377,
+        "coverage": 0.7654320987654321
+      },
+      "pinch": {
+        "precision": 0.9447708578143361,
+        "recall": 0.9877149877149877,
+        "f1": 0.9657657657657658,
+        "support_accepted": 814,
+        "support_total": 1237,
+        "coverage": 0.6580436540016168
+      },
+      "two_fingers": {
+        "precision": 1.0,
+        "recall": 0.9928400954653938,
+        "f1": 0.9964071856287425,
+        "support_accepted": 838,
+        "support_total": 962,
+        "coverage": 0.8711018711018711
+      }
+    },
+    "per_hand": {
+      "Left": {
+        "observations": 4682,
+        "coverage": 0.7492524562152926,
+        "accuracy_on_accepted": 0.9677879133409351
+      },
+      "Right": {
+        "observations": 2775,
+        "coverage": 0.7333333333333333,
+        "accuracy_on_accepted": 0.9690417690417691
+      }
+    },
+    "per_class_and_hand": {
+      "open_palm": {
+        "Left": {
+          "observations": 757,
+          "coverage": 0.7331571994715984,
+          "accuracy_on_accepted": 1.0
+        },
+        "Right": {
+          "observations": 392,
+          "coverage": 0.8826530612244898,
+          "accuracy_on_accepted": 1.0
+        }
+      },
+      "fist": {
+        "Left": {
+          "observations": 922,
+          "coverage": 0.7537960954446855,
+          "accuracy_on_accepted": 0.9525179856115108
+        },
+        "Right": {
+          "observations": 425,
+          "coverage": 0.7529411764705882,
+          "accuracy_on_accepted": 0.99375
+        }
+      },
+      "pointing": {
+        "Left": {
+          "observations": 809,
+          "coverage": 0.7478368355995055,
+          "accuracy_on_accepted": 0.9090909090909091
+        },
+        "Right": {
+          "observations": 576,
+          "coverage": 0.5486111111111112,
+          "accuracy_on_accepted": 0.9208860759493671
+        }
+      },
+      "thumbs_up": {
+        "Left": {
+          "observations": 750,
+          "coverage": 0.8173333333333334,
+          "accuracy_on_accepted": 0.9853181076672104
+        },
+        "Right": {
+          "observations": 627,
+          "coverage": 0.7033492822966507,
+          "accuracy_on_accepted": 0.9183673469387755
+        }
+      },
+      "pinch": {
+        "Left": {
+          "observations": 698,
+          "coverage": 0.5916905444126075,
+          "accuracy_on_accepted": 0.9757869249394673
+        },
+        "Right": {
+          "observations": 539,
+          "coverage": 0.7439703153988868,
+          "accuracy_on_accepted": 1.0
+        }
+      },
+      "two_fingers": {
+        "Left": {
+          "observations": 746,
+          "coverage": 0.8404825737265416,
+          "accuracy_on_accepted": 0.9904306220095693
+        },
+        "Right": {
+          "observations": 216,
+          "coverage": 0.9768518518518519,
+          "accuracy_on_accepted": 1.0
+        }
+      }
+    },
+    "rejections_by_true_class": {
+      "open_palm": 248,
+      "fist": 332,
+      "pointing": 464,
+      "thumbs_up": 323,
+      "pinch": 423,
+      "two_fingers": 124
+    },
+    "confusion_matrix_accepted": {
+      "rows_true": [
+        "open_palm",
+        "fist",
+        "pointing",
+        "thumbs_up",
+        "pinch",
+        "two_fingers"
+      ],
+      "cols_reference": [
+        "open_palm",
+        "fist",
+        "pointing",
+        "thumbs_up",
+        "pinch",
+        "two_fingers"
+      ],
+      "counts": [
+        [
+          901,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          980,
+          15,
+          0,
+          20,
+          0
+        ],
+        [
+          0,
+          4,
+          841,
+          54,
+          22,
+          0
+        ],
+        [
+          0,
+          3,
+          37,
+          1009,
+          5,
+          0
+        ],
+        [
+          0,
+          6,
+          4,
+          0,
+          804,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          832
+        ]
+      ]
+    },
+    "scheme": "leave-one-recording-group-out over 12 groups (recorded session x participant); prototypes and distance limits fit on the training groups only",
+    "folds": [
+      {
+        "held_out_group": "s1/user1",
+        "observations": 613,
+        "accepted": 546,
+        "coverage": 0.8907014681892332,
+        "accuracy_on_accepted": 0.9981684981684982
+      },
+      {
+        "held_out_group": "s1/user2",
+        "observations": 803,
+        "accepted": 582,
+        "coverage": 0.7247820672478207,
+        "accuracy_on_accepted": 0.993127147766323
+      },
+      {
+        "held_out_group": "s1/user3",
+        "observations": 786,
+        "accepted": 649,
+        "coverage": 0.8256997455470738,
+        "accuracy_on_accepted": 0.9907550077041603
+      },
+      {
+        "held_out_group": "s2/user1",
+        "observations": 711,
+        "accepted": 465,
+        "coverage": 0.6540084388185654,
+        "accuracy_on_accepted": 0.8709677419354839
+      },
+      {
+        "held_out_group": "s2/user2",
+        "observations": 662,
+        "accepted": 572,
+        "coverage": 0.8640483383685801,
+        "accuracy_on_accepted": 0.9877622377622378
+      },
+      {
+        "held_out_group": "s2/user3",
+        "observations": 672,
+        "accepted": 370,
+        "coverage": 0.5505952380952381,
+        "accuracy_on_accepted": 0.9837837837837838
+      },
+      {
+        "held_out_group": "s3/user1",
+        "observations": 940,
+        "accepted": 662,
+        "coverage": 0.7042553191489361,
+        "accuracy_on_accepted": 0.9350453172205438
+      },
+      {
+        "held_out_group": "s4/user1",
+        "observations": 927,
+        "accepted": 695,
+        "coverage": 0.749730312837109,
+        "accuracy_on_accepted": 0.9798561151079137
+      },
+      {
+        "held_out_group": "s5/user1",
+        "observations": 939,
+        "accepted": 702,
+        "coverage": 0.7476038338658147,
+        "accuracy_on_accepted": 0.9686609686609686
+      },
+      {
+        "held_out_group": "s6/user1",
+        "observations": 404,
+        "accepted": 300,
+        "coverage": 0.7425742574257426,
+        "accuracy_on_accepted": 0.9566666666666667
+      }
+    ],
+    "live_like_perturbation": {
+      "observations": 7457,
+      "accepted": 3593,
+      "rejected": 3864,
+      "coverage": 0.4818291538152072,
+      "accuracy_on_accepted": 0.9465627609240189,
+      "macro_f1_on_accepted": 0.9571413455558168,
+      "per_class": {
+        "open_palm": {
+          "precision": 1.0,
+          "recall": 0.9966101694915255,
+          "f1": 0.99830220713073,
+          "support_accepted": 295,
+          "support_total": 1149,
+          "coverage": 0.25674499564838993
+        },
+        "fist": {
+          "precision": 0.9568845618915159,
+          "recall": 0.9373297002724795,
+          "f1": 0.9470061940812113,
+          "support_accepted": 734,
+          "support_total": 1347,
+          "coverage": 0.5449146250927989
+        },
+        "pointing": {
+          "precision": 0.9263024142312579,
+          "recall": 0.9044665012406948,
+          "f1": 0.9152542372881356,
+          "support_accepted": 806,
+          "support_total": 1385,
+          "coverage": 0.5819494584837546
+        },
+        "thumbs_up": {
+          "precision": 0.9489216799091941,
+          "recall": 0.960919540229885,
+          "f1": 0.9548829240434038,
+          "support_accepted": 870,
+          "support_total": 1377,
+          "coverage": 0.6318082788671024
+        },
+        "pinch": {
+          "precision": 0.9195561719833565,
+          "recall": 0.9567099567099567,
+          "f1": 0.9377652050919377,
+          "support_accepted": 693,
+          "support_total": 1237,
+          "coverage": 0.5602263540824576
+        },
+        "two_fingers": {
+          "precision": 1.0,
+          "recall": 0.9794871794871794,
+          "f1": 0.9896373056994818,
+          "support_accepted": 195,
+          "support_total": 962,
+          "coverage": 0.20270270270270271
+        }
+      },
+      "per_hand": {
+        "Left": {
+          "observations": 4682,
+          "coverage": 0.4790687740281931,
+          "accuracy_on_accepted": 0.9473918858671422
+        },
+        "Right": {
+          "observations": 2775,
+          "coverage": 0.4864864864864865,
+          "accuracy_on_accepted": 0.9451851851851852
+        }
+      },
+      "per_class_and_hand": {
+        "open_palm": {
+          "Left": {
+            "observations": 757,
+            "coverage": 0.2536327608982827,
+            "accuracy_on_accepted": 0.9947916666666666
+          },
+          "Right": {
+            "observations": 392,
+            "coverage": 0.2627551020408163,
+            "accuracy_on_accepted": 1.0
+          }
+        },
+        "fist": {
+          "Left": {
+            "observations": 922,
+            "coverage": 0.5542299349240781,
+            "accuracy_on_accepted": 0.9295499021526419
+          },
+          "Right": {
+            "observations": 425,
+            "coverage": 0.5247058823529411,
+            "accuracy_on_accepted": 0.9551569506726457
+          }
+        },
+        "pointing": {
+          "Left": {
+            "observations": 809,
+            "coverage": 0.6279357231149567,
+            "accuracy_on_accepted": 0.9094488188976378
+          },
+          "Right": {
+            "observations": 576,
+            "coverage": 0.5173611111111112,
+            "accuracy_on_accepted": 0.8959731543624161
+          }
+        },
+        "thumbs_up": {
+          "Left": {
+            "observations": 750,
+            "coverage": 0.7066666666666667,
+            "accuracy_on_accepted": 0.9773584905660377
+          },
+          "Right": {
+            "observations": 627,
+            "coverage": 0.5422647527910686,
+            "accuracy_on_accepted": 0.9352941176470588
+          }
+        },
+        "pinch": {
+          "Left": {
+            "observations": 698,
+            "coverage": 0.5229226361031518,
+            "accuracy_on_accepted": 0.947945205479452
+          },
+          "Right": {
+            "observations": 539,
+            "coverage": 0.608534322820037,
+            "accuracy_on_accepted": 0.9664634146341463
+          }
+        },
+        "two_fingers": {
+          "Left": {
+            "observations": 746,
+            "coverage": 0.1836461126005362,
+            "accuracy_on_accepted": 0.9708029197080292
+          },
+          "Right": {
+            "observations": 216,
+            "coverage": 0.26851851851851855,
+            "accuracy_on_accepted": 1.0
+          }
+        }
+      },
+      "rejections_by_true_class": {
+        "open_palm": 854,
+        "fist": 613,
+        "pointing": 579,
+        "thumbs_up": 507,
+        "pinch": 544,
+        "two_fingers": 767
+      },
+      "confusion_matrix_accepted": {
+        "rows_true": [
+          "open_palm",
+          "fist",
+          "pointing",
+          "thumbs_up",
+          "pinch",
+          "two_fingers"
+        ],
+        "cols_reference": [
+          "open_palm",
+          "fist",
+          "pointing",
+          "thumbs_up",
+          "pinch",
+          "two_fingers"
+        ],
+        "counts": [
+          [
+            294,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            688,
+            13,
+            0,
+            33,
+            0
+          ],
+          [
+            0,
+            11,
+            729,
+            44,
+            22,
+            0
+          ],
+          [
+            0,
+            6,
+            25,
+            836,
+            3,
+            0
+          ],
+          [
+            0,
+            14,
+            16,
+            0,
+            663,
+            0
+          ],
+          [
+            0,
+            0,
+            4,
+            0,
+            0,
+            191
+          ]
+        ]
+      }
+    }
+  },
+  "final_templates": {
+    "path": "models\\reference_templates.npz",
+    "samples": 7457,
+    "per_class": {
+      "open_palm": 1149,
+      "fist": 1347,
+      "pointing": 1385,
+      "thumbs_up": 1377,
+      "pinch": 1237,
+      "two_fingers": 962
+    },
+    "prototypes_per_class": 10,
+    "distance_quantile": 0.97,
+    "threshold_calibration": "held-out recording groups",
+    "calibration_groups": 10,
+    "thresholds": {
+      "open_palm": 3.1224615372032196,
+      "fist": 3.1224615372032196,
+      "pointing": 3.1224615372032196,
+      "thumbs_up": 3.1224615372032196,
+      "pinch": 3.1224615372032196,
+      "two_fingers": 3.1224615372032196
+    },
+    "max_distance_ratio": 0.8,
+    "version": "9b21296099e6e42c"
+  }
+}

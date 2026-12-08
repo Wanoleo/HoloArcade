@@ -1,15 +1,15 @@
-# Virtual environment
+# Local environment
 .venv/
 venv/
-
-# Python caches
 __pycache__/
-*.py[cod]
-*$py.class
 .pytest_cache/
+*.pyc
+.env
 
-# OS / IDE
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
+# Local gameplay evaluation data
+dataset/live/
+
+# Generated reports and verification artifacts
+results/visual_verification/
+results/evaluation_report.html
+results/offline_validation.html

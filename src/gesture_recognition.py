@@ -120,6 +120,9 @@ class GesturePrediction:
     triggered_gesture: str | None
     confidence: float
     latency_ms: float
+    classifier_label: str | None = None
+    classifier_confidence: float | None = None
+    fallback_label: str | None = None
 
 
 class GestureRecognizer:
@@ -212,6 +215,8 @@ class GestureRecognizer:
             confidence = 1.0
         latency_ms = (time.perf_counter() - start) * 1000.0
 
+        classifier_label, classifier_confidence = raw_label, confidence
+        geo_label = None
         if confidence < self.confidence_threshold:
             geo_label = (
                 _geometric_gesture_fallback(detection.landmarks_xyz)
@@ -237,6 +242,7 @@ class GestureRecognizer:
                 triggered_gesture=None,
                 confidence=confidence,
                 latency_ms=latency_ms,
+                classifier_label=classifier_label, classifier_confidence=classifier_confidence, fallback_label=geo_label,
             )
 
         top_label, top_count = Counter(valid_votes).most_common(1)[0]
@@ -248,6 +254,7 @@ class GestureRecognizer:
                 triggered_gesture=None,
                 confidence=confidence,
                 latency_ms=latency_ms,
+                classifier_label=classifier_label, classifier_confidence=classifier_confidence, fallback_label=geo_label,
             )
 
         self._last_stable_label = top_label
@@ -267,6 +274,7 @@ class GestureRecognizer:
             triggered_gesture=triggered,
             confidence=confidence,
             latency_ms=latency_ms,
+            classifier_label=classifier_label, classifier_confidence=classifier_confidence, fallback_label=geo_label,
         )
 
 

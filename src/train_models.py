@@ -12,6 +12,8 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, f1_score
+from sklearn.model_selection import GroupKFold
+from sklearn.base import clone
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
@@ -23,7 +25,7 @@ from src.config import (
     LANDMARK_COLUMNS,
     MODELS_DIR,
 )
-from src.preprocessing import extract_geometric_features, prepare_processed_dataset
+from src.preprocessing import extract_geometric_features, prepare_processed_dataset, load_raw_dataset, clean_dataset
 
 
 def build_candidate_models(random_state: int = 42) -> dict[str, Pipeline]:
@@ -89,60 +91,55 @@ def train_all_models(
     auto_preprocess: bool = True,
 ) -> dict[str, object]:
     """Train KNN, SVM, and Random Forest on the same split and save artifacts."""
-    train_path = processed_dir / "train.csv"
-    test_path = processed_dir / "test.csv"
-
-    if auto_preprocess or not (train_path.exists() and test_path.exists()):
+    # Processed split remains available for legacy tools, but is never used for selection.
+    if auto_preprocess:
         prepare_processed_dataset(raw_dir=raw_dir, processed_dir=processed_dir)
-
-    train_df = pd.read_csv(train_path)
-    test_df = pd.read_csv(test_path)
-
-    X_train = train_df[list(LANDMARK_COLUMNS)].to_numpy(dtype=np.float32)
-    y_train = train_df["label"].to_numpy()
-    X_test = test_df[list(LANDMARK_COLUMNS)].to_numpy(dtype=np.float32)
-    y_test = test_df["label"].to_numpy()
-
+    raw = load_raw_dataset(raw_dir)
+    data = clean_dataset(raw)
+    X = data[list(LANDMARK_COLUMNS)].to_numpy(dtype=np.float32)
+    y = data["label"].to_numpy()
+    mapping_path = raw_dir / "physical_session_mapping.json"
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8")) if mapping_path.exists() else None
+    ids = data["session_id"].astype(str)
+    if mapping is not None:
+        missing = set(ids) - set(mapping)
+        if missing or len(set(mapping.values())) != 3:
+            raise ValueError("Physical session mapping must cover all IDs and contain exactly three groups")
+        groups = ids.map(mapping).to_numpy()
+    else:
+        groups = ids.to_numpy()
+    n_groups = len(set(groups))
+    if n_groups < 2:
+        raise ValueError("Grouped validation requires at least two independent groups")
+    folds = list(GroupKFold(n_splits=n_groups).split(X, y, groups))
     models_dir.mkdir(parents=True, exist_ok=True)
+    results = {}
     candidates = build_candidate_models()
-    results: dict[str, dict[str, float]] = {}
-
-    best_name = ""
-    best_score_key = (-1.0, -1.0, float("-inf"))  # (f1_macro, accuracy, -latency)
-    best_model: Pipeline | None = None
-
     for name, pipeline in candidates.items():
-        pipeline.fit(X_train, y_train)
-        y_pred = pipeline.predict(X_test)
-        acc = float(accuracy_score(y_test, y_pred))
-        f1_macro = float(f1_score(y_test, y_pred, average="macro", zero_division=0))
-        latency_ms = float(_measure_latency_ms(pipeline, X_test))
-
-        model_file = models_dir / f"{name}_model.joblib"
-        joblib.dump(pipeline, model_file)
-
-        results[name] = {
-            "accuracy": round(acc, 4),
-            "f1_macro": round(f1_macro, 4),
-            "latency_ms": round(latency_ms, 4),
-        }
-
-        score_key = (f1_macro, acc, -latency_ms)
-        if score_key > best_score_key:
-            best_score_key = score_key
-            best_name = name
-            best_model = pipeline
-
-    if best_model is not None:
-        joblib.dump(best_model, models_dir / "best_model.joblib")
-
-    metadata = {
-        "selected_model": best_name,
-        "classes": sorted(np.unique(y_train).tolist()),
-        "models": results,
-    }
-    with (models_dir / "model_metadata.json").open("w", encoding="utf-8") as handle:
-        json.dump(metadata, handle, indent=2)
+        predicted = np.empty(len(y), dtype=object)
+        latencies = []
+        for train_idx, validation_idx in folds:
+            model = clone(pipeline)
+            model.fit(X[train_idx], y[train_idx])
+            predicted[validation_idx] = model.predict(X[validation_idx])
+            latencies.append(_measure_latency_ms(model, X[validation_idx]))
+        results[name] = {"accuracy": float(accuracy_score(y, predicted)),
+                         "f1_macro": float(f1_score(y, predicted, average="macro", zero_division=0)),
+                         "latency_ms": float(np.mean(latencies))}
+    best_name = max(results, key=lambda name: (results[name]["f1_macro"], results[name]["accuracy"], -results[name]["latency_ms"]))
+    for name, pipeline in candidates.items():
+        pipeline.fit(X, y)
+        joblib.dump(pipeline, models_dir / f"{name}_model.joblib")
+    joblib.dump(candidates[best_name], models_dir / "best_model.joblib")
+    metadata = {"selected_model": best_name, "classes": sorted(np.unique(y).tolist()),
+                "models": results, "validation": "grouped cross-validation, out-of-fold predictions",
+                "selection_provisional": mapping is None,
+                "warning": "Recorded session IDs may share physical sessions; leakage is possible" if mapping is None else None,
+                "session_mapping": mapping, "raw_samples": len(raw), "cleaned_samples": len(data),
+                "recorded_sessions": ids.value_counts().to_dict(),
+                "handedness": data["handedness"].value_counts().to_dict() if "handedness" in data else {},
+                "participants": data["participant"].value_counts().to_dict() if "participant" in data else {}}
+    (models_dir / "model_metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     return metadata
 

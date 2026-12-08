@@ -10,19 +10,42 @@
   ],
   "models": {
     "knn": {
-      "accuracy": 0.9202,
-      "f1_macro": 0.917,
-      "latency_ms": 1.2398
+      "accuracy": 0.8712619015689955,
+      "f1_macro": 0.8739812670989692,
+      "latency_ms": 3.839709667954594
     },
     "svm": {
-      "accuracy": 0.9289,
-      "f1_macro": 0.9286,
-      "latency_ms": 0.5549
+      "accuracy": 0.9078717983103125,
+      "f1_macro": 0.9113164243467485,
+      "latency_ms": 0.5050109986526271
     },
     "random_forest": {
-      "accuracy": 0.9409,
-      "f1_macro": 0.941,
-      "latency_ms": 13.4606
+      "accuracy": 0.9417996513343168,
+      "f1_macro": 0.9445553609687335,
+      "latency_ms": 15.307847667330256
     }
+  },
+  "validation": "grouped cross-validation, out-of-fold predictions",
+  "selection_provisional": true,
+  "warning": "Recorded session IDs may share physical sessions; leakage is possible",
+  "session_mapping": null,
+  "raw_samples": 7457,
+  "cleaned_samples": 7457,
+  "recorded_sessions": {
+    "s1": 2202,
+    "s2": 2045,
+    "s3": 940,
+    "s5": 939,
+    "s4": 927,
+    "s6": 404
+  },
+  "handedness": {
+    "Left": 4682,
+    "Right": 2775
+  },
+  "participants": {
+    "user1": 4534,
+    "user2": 1465,
+    "user3": 1458
   }
 }

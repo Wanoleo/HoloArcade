@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+import time
 
 import pygame
 
@@ -22,6 +23,8 @@ from src.narrator import Narrator
 from src.renderer import HUB_BOARD_BOX, HUB_ESCAPE_BOX, HUB_REPORT_BOX, HUB_SOCCER_BOX, GameRenderer
 from src.report_view import HoloReportScreen
 from src.soccer_game import HoloSoccerGame
+from src.live_evaluation import LiveEvaluation, MODEL_NAMES, cumulative_report
+from src.config import GESTURE_CLASSES
 
 
 WINDOW_TITLE = "HoloArcade — Gesture-Controlled Escape Room & Football"
@@ -75,6 +78,10 @@ def run_game(
         report_screen = HoloReportScreen()
         narrator = Narrator(enabled=(max_frames == 0))
         active_mode = initial_mode
+        live = None  # automatic live-testing session of the current / last game
+        session_mode = None
+        last_game = None
+        restart_session = False
         hub_selected: str | None = None
 
         if active_mode == "escape":
@@ -85,13 +92,16 @@ def run_game(
         with WebcamCapture(camera_index=camera_index) as cam, HandTracker() as tracker:
             first_frame = cam.read_frame()
             frame_height, frame_width = first_frame.shape[:2]
+            # The HUD and report are authored for 960x540 (the size WebcamCapture requests). Many
+            # webcams return 640x480, which clipped the UI, so the window never goes below that.
+            window_size = (max(960, frame_width), max(540, frame_height))
 
             pygame.init()
             is_fullscreen = fullscreen
             if is_fullscreen:
                 screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
             else:
-                screen = pygame.display.set_mode((frame_width, frame_height), pygame.RESIZABLE)
+                screen = pygame.display.set_mode(window_size, pygame.RESIZABLE)
             pygame.display.set_caption(WINDOW_TITLE)
             renderer = GameRenderer()
             clock = pygame.time.Clock()
@@ -132,9 +142,8 @@ def run_game(
                             report_screen.state.active_tab = "overview"
                         elif event.key == pygame.K_2 and active_mode == "report":
                             report_screen.state.active_tab = "classes"
-                        elif event.key == pygame.K_3 and active_mode == "report":
-                            report_screen.state.active_tab = "runtime"
                         elif event.key == pygame.K_r:
+                            restart_session = active_mode in ("escape", "soccer", "board")
                             recognizer.reset()
                             if active_mode == "escape":
                                 escape_game.restart()
@@ -149,17 +158,35 @@ def run_game(
                             if is_fullscreen:
                                 screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
                             else:
-                                screen = pygame.display.set_mode(
-                                    (frame_width, frame_height), pygame.RESIZABLE
-                                )
+                                screen = pygame.display.set_mode(window_size, pygame.RESIZABLE)
                         elif event.key == pygame.K_n and active_mode == "escape":
                             narrator.replay()
 
+                if active_mode in ("escape", "soccer", "board") and (session_mode != active_mode or restart_session):
+                    if live is not None:
+                        live.close()
+                    live = LiveEvaluation(asynchronous=True)  # new game / restart = new, empty session
+                    session_mode = active_mode
+                    print(f"[Live evaluation] Started {active_mode} session {live.session_id}")
+                    last_game = active_mode
+                    restart_session = False
+                elif active_mode == "hub":
+                    session_mode = None
                 if frame_count > 0:
                     current_frame = cam.read_frame()
 
+                tracking_start = time.perf_counter()
                 detection = tracker.detect(current_frame)
+                if live is not None and active_mode in ("escape", "soccer", "board"):
+                    live.frame_count += 1
+                    live.detected_frames += int(detection.detected)
+                    live.observe(detection)
+                    live.tracking_times.append((time.perf_counter() - tracking_start) * 1000)
                 prediction, sec_prediction = recognizer.predict(detection)
+                if live is not None and active_mode in ("escape", "soccer", "board"):
+                    # Automatic testing: score finished background inference, then sample gesture events.
+                    live.poll()
+                    live.update(detection, active_mode, prediction, clock.get_fps())
                 in_escape_panel = active_mode == "escape" and (
                     escape_game.state.safe_panel_open
                     or escape_game.state.exit_panel_open
@@ -299,6 +326,8 @@ def run_game(
                         secondary_prediction=sec_prediction,
                     )
                 elif active_mode == "report":
+                    # Cumulative: saved compatible observations (+ the running session, if any).
+                    report_screen.data.live_summary = cumulative_report(live)
                     rep_state = report_screen.update(
                         triggered_gesture=prediction.triggered_gesture,
                         held_gesture=prediction.smoothed_label,
@@ -320,6 +349,8 @@ def run_game(
                         secondary_prediction=sec_prediction,
                     )
 
+                if live is not None and active_mode in ("escape", "soccer", "board"):
+                    renderer.draw_evaluation_indicator(screen, live)
                 pygame.display.flip()
                 clock.tick(TARGET_FPS)
 
@@ -331,6 +362,8 @@ def run_game(
         print(f"[HoloEscape] Startup error: {exc}", file=sys.stderr)
         return 1
     finally:
+        if "live" in locals() and live is not None:
+            live.close()
         if "narrator" in locals():
             narrator.stop()
         pygame.quit()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import json
 import math
 from pathlib import Path
 import time
@@ -17,7 +19,7 @@ from src.board_game import (
     TOOLBAR_BUTTONS,
     BoardState,
 )
-from src.config import PROJECT_ROOT, RESULTS_PLOTS_DIR
+from src.config import GESTURE_CLASSES, GESTURE_DESCRIPTIONS, PROJECT_ROOT, RESULTS_PLOTS_DIR
 from src.report_view import (
     BACK_HUB_BOX,
     EXPORT_HTML_BOX,
@@ -25,6 +27,7 @@ from src.report_view import (
     TAB_BOXES,
     ReportData,
     ReportState,
+    best_performing_model,
 )
 from src.game_logic import (
     CHEST_CLEAR_BOX,
@@ -46,6 +49,7 @@ from src.game_logic import (
     pov_project,
 )
 from src.gesture_recognition import GesturePrediction
+from src.report_charts import comparison_chart_png, confusion_chart_png
 from src.soccer_game import SoccerState
 
 
@@ -1077,9 +1081,13 @@ class GameRenderer:
     ) -> None:
         width, height = screen.get_size()
         screen.fill((11, 16, 26))
+        # Original typography is authored for 960x540; scale it with the window so fullscreen
+        # keeps the same proportions instead of tiny text in large empty panels.
+        self._rs = max(0.8, min(2.0, min(width / 960.0, height / 540.0)))
+        self._use_report_fonts(True)
 
         # Top tab bar + Export HTML + Back
-        tab_map = {"tab_overview": "overview", "tab_classes": "classes", "tab_runtime": "runtime"}
+        tab_map = {"tab_overview": "overview", "tab_classes": "classes"}
         for btn_id, label, box in TAB_BOXES:
             rect = _to_px_rect(box, width, height)
             is_active = state.active_tab == tab_map[btn_id]
@@ -1102,35 +1110,82 @@ class GameRenderer:
             txt = self._font_xs.render(label, True, (255, 255, 255))
             screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
 
-        if state.active_tab == "overview":
-            self._draw_report_overview(screen, width, height, data)
-        elif state.active_tab == "classes":
-            self._draw_report_classes(screen, width, height, data, state)
-        else:
-            self._draw_report_runtime(screen, width, height, data)
+        # Same panels as the original dashboard; values come only from the current live session.
+        try:
+            if state.active_tab == "overview":
+                self._draw_report_overview(screen, width, height, data)
+            else:
+                self._draw_report_classes(screen, width, height, data, state)
 
-        # Bottom status bar
-        foot = pygame.Rect(int(width * 0.04), int(height * 0.90), int(width * 0.72), int(height * 0.065))
-        pygame.draw.rect(screen, (16, 24, 38), foot, border_radius=8)
-        pygame.draw.rect(screen, (75, 110, 150), foot, 1, border_radius=8)
-        f_txt = self._font_xs.render(state.status_message, True, (215, 235, 250))
-        screen.blit(f_txt, (foot.left + 12, foot.centery - f_txt.get_height() // 2))
+            # Bottom status bar
+            foot = pygame.Rect(int(width * 0.04), int(height * 0.90), int(width * 0.92), int(height * 0.065))
+            pygame.draw.rect(screen, (16, 24, 38), foot, border_radius=8)
+            pygame.draw.rect(screen, (75, 110, 150), foot, 1, border_radius=8)
+            f_txt = self._font_xs.render(state.status_message + "   |   1/2 = tabs, M = hub", True, (215, 235, 250))
+            if f_txt.get_width() > foot.width - self._s(24):
+                f_txt = self._font_xs.render("1/2 = tabs  |  M or Fist = hub", True, (215, 235, 250))
+            screen.blit(f_txt, (foot.left + self._s(12), foot.centery - f_txt.get_height() // 2))
+        finally:
+            self._use_report_fonts(False)
 
         self._draw_status_strip(
             screen,
             width,
-            "Model Evaluation Report (Pinch / Hold Point on Tabs | M or Fist = Hub)",
+            "Model Evaluation Report",
             prediction,
             fps,
             model_name,
             secondary_prediction=secondary_prediction,
         )
-        self._draw_webcam_pip(screen, camera_surface, width, height)
         self._draw_pointer(screen, width, height, pointer_xy, prediction.smoothed_label)
         if pointer_xy is not None and state.dwell_progress > 0.02:
             px, py = _to_px(pointer_xy, width, height)
             arc_rect = pygame.Rect(px - 18, py - 18, 36, 36)
             pygame.draw.arc(screen, (120, 255, 190), arc_rect, math.pi / 2.0, math.pi / 2.0 + state.dwell_progress * 2.0 * math.pi, 3)
+
+    def _s(self, px: float) -> int:
+        """Scale a report pixel offset authored at 960x540."""
+        return int(round(px * getattr(self, "_rs", 1.0)))
+
+    def _use_report_fonts(self, on: bool) -> None:
+        """Swap in Segoe UI fonts scaled by the report scale (same faces/weights as the original)."""
+        if not on:
+            base = self.__dict__.pop("_base_fonts", None)
+            if base:
+                self._font_xs, self._font_sm, self._font_md = base
+            return
+        if "_base_fonts" not in self.__dict__:
+            self._base_fonts = (self._font_xs, self._font_sm, self._font_md)
+        cache = self.__dict__.setdefault("_report_font_cache", {})
+        key = round(getattr(self, "_rs", 1.0), 2)
+        if key not in cache:
+            cache[key] = (pygame.font.SysFont("segoeui", self._s(14)),
+                          pygame.font.SysFont("segoeui", self._s(16), bold=True),
+                          pygame.font.SysFont("segoeui", self._s(22), bold=True))
+        self._font_xs, self._font_sm, self._font_md = cache[key]
+
+    def _chart_surface(self, key: tuple, make_png) -> pygame.Surface | None:
+        """Render a live chart once per (data, size) and cache it; charts change only when events are scored."""
+        cache = self.__dict__.setdefault("_chart_cache", {})
+        if key not in cache:
+            if len(cache) >= 12:
+                cache.clear()
+            try:
+                cache[key] = pygame.image.load(io.BytesIO(make_png()), "chart.png")
+            except Exception as exc:  # never let a chart failure take down the game loop
+                print(f"[Report] chart rendering failed: {exc}")
+                cache[key] = None
+        return cache[key]
+
+    @staticmethod
+    def _fmt(value, kind: str = "f4") -> str:
+        if value is None:
+            return "N/A"
+        if kind == "pct":
+            return f"{value:.2%}"
+        if kind == "ms":
+            return f"{value:.2f}"
+        return f"{value:.4f}"
 
     def _draw_table_row(
         self,
@@ -1147,38 +1202,46 @@ class GameRenderer:
             pygame.draw.rect(
                 screen,
                 (22, 33, 50),
-                pygame.Rect(rect.left + 10, y - 3, rect.width - 20, row_h),
+                pygame.Rect(rect.left + self._s(10), y - self._s(3), rect.width - self._s(20), row_h),
                 border_radius=4,
             )
-        inner_w = rect.width - 28
+        inner_w = rect.width - self._s(28)
         for text, frac, align in cols:
             surf = self._font_xs.render(text, True, color)
-            x = rect.left + 14 + int(inner_w * frac)
+            x = rect.left + self._s(14) + int(inner_w * frac)
             if align == "right":
                 x -= surf.get_width()
-            screen.blit(surf, (x, y))
+            screen.blit(surf, (x, y - self._s(3) + (row_h - surf.get_height()) // 2))
         return y + row_h
 
     def _draw_report_overview(self, screen: pygame.Surface, width: int, height: int, data: ReportData) -> None:
+        live = data.live_summary
         # Left card: Dataset & Model Comparison table
         left = pygame.Rect(int(width * 0.04), int(height * 0.20), int(width * 0.50), int(height * 0.67))
         pygame.draw.rect(screen, (16, 24, 38), left, border_radius=10)
         pygame.draw.rect(screen, (75, 115, 160), left, 1, border_radius=10)
 
-        y = left.top + 14
-        screen.blit(self._font_md.render("DATASET & MODEL COMPARISON", True, (130, 235, 255)), (left.left + 14, y))
-        y += 32
-        summary_lines = [
-            f"Selected Best Model : {data.selected_model.upper()} (models/best_model.joblib)",
-            f"Raw Dataset Samples : {data.total_raw_samples} across {len(data.session_counts)} sessions",
-            f"Train / Test Split  : {data.train_samples} train / {data.test_samples} test (session-grouped)",
-            f"Handedness Balance  : " + ", ".join(f"{k}={v}" for k, v in sorted(data.handedness_counts.items())),
+        y = left.top + self._s(14)
+        screen.blit(self._font_md.render("DATASET & MODEL COMPARISON", True, (130, 235, 255)), (left.left + self._s(14), y))
+        y += self._s(32)
+        trials = max((live.get(n, {}).get("trials", 0) for n in ("knn", "svm", "random_forest")), default=0) if live else 0
+        cum = live.get("cumulative", {}) if live else {}
+        best = best_performing_model(live)
+        per = (live.get("knn", {}) if live else {}).get("per_gesture", {})
+        covered = sum(1 for g in GESTURE_CLASSES if per.get(g, {}).get("total", 0))
+        summary_rows = [
+            ("Best Performing Model", best.upper() if best else "N/A", (130, 235, 255) if best else (220, 235, 248)),
+            ("Training Samples", f"{data.total_raw_samples:,}", (220, 235, 248)),
+            ("Live Testing Samples", f"{trials:,}", (220, 235, 248)),
+            ("Gameplay Sessions", str(cum.get("sessions", 0) if trials else 0), (220, 235, 248)),
+            ("Gesture Coverage", f"{covered}/{len(GESTURE_CLASSES)}", (220, 235, 248)),
         ]
-        for line in summary_lines:
-            screen.blit(self._font_xs.render(line, True, (220, 235, 248)), (left.left + 14, y))
-            y += 23
-
-        y += 16
+        for label, value, vcol in summary_rows:
+            screen.blit(self._font_xs.render(label, True, (220, 235, 248)), (left.left + self._s(14), y))
+            v = self._font_xs.render(value, True, vcol)
+            screen.blit(v, (left.right - self._s(14) - v.get_width(), y))
+            y += self._s(23)
+        y += self._s(16)
         col_specs = [0.00, 0.42, 0.56, 0.70, 0.84, 0.99]
         y = self._draw_table_row(
             screen,
@@ -1193,38 +1256,55 @@ class GameRenderer:
                 ("MS", col_specs[5], "right"),
             ],
             color=(130, 245, 200),
-            row_h=24,
+            row_h=self._s(24),
         )
-        pygame.draw.line(screen, (60, 88, 125), (left.left + 12, y - 4), (left.right - 12, y - 4), 1)
-        for r_idx, row in enumerate(data.comparison_rows):
-            m = row.get("model", "").upper()
-            is_best = row.get("model", "") == data.selected_model
+        pygame.draw.line(screen, (60, 88, 125), (left.left + self._s(12), y - self._s(4)), (left.right - self._s(12), y - self._s(4)), 1)
+        for r_idx, name in enumerate(("knn", "svm", "random_forest")):
+            m = live.get(name, {}) if live else {}
+            has = bool(m.get("trials"))
+            is_best = name == best
             col = (255, 230, 120) if is_best else (230, 240, 250)
             y = self._draw_table_row(
                 screen,
                 left,
                 y,
                 [
-                    (m, col_specs[0], "left"),
-                    (f"{float(row.get('accuracy', 0)):.2%}", col_specs[1], "right"),
-                    (f"{float(row.get('precision_macro', 0)):.4f}", col_specs[2], "right"),
-                    (f"{float(row.get('recall_macro', 0)):.4f}", col_specs[3], "right"),
-                    (f"{float(row.get('f1_macro', 0)):.4f}", col_specs[4], "right"),
-                    (f"{float(row.get('latency_ms_per_sample', 0)):.4f}", col_specs[5], "right"),
+                    (name.upper(), col_specs[0], "left"),
+                    (self._fmt(m.get("accuracy") if has else None, "pct"), col_specs[1], "right"),
+                    (self._fmt(m.get("precision") if has else None), col_specs[2], "right"),
+                    (self._fmt(m.get("recall") if has else None), col_specs[3], "right"),
+                    (self._fmt(m.get("f1") if has else None), col_specs[4], "right"),
+                    (self._fmt(m.get("average_latency_ms") if has else None, "ms"), col_specs[5], "right"),
                 ],
                 color=col,
                 stripe=(r_idx % 2 == 0),
-                row_h=28,
+                row_h=self._s(28),
             )
+        y += self._s(8)
+        caption = "Reference-based evaluation" if trials else "Reference-based evaluation: not evaluated yet"
+        screen.blit(self._font_xs.render(caption, True, (160, 185, 210)), (left.left + self._s(14), y))
 
-        # Right card: Model Comparison Plot
+        # Right card: Model Comparison Plot (live)
         right = pygame.Rect(int(width * 0.56), int(height * 0.20), int(width * 0.40), int(height * 0.67))
         pygame.draw.rect(screen, (16, 24, 38), right, border_radius=10)
         pygame.draw.rect(screen, (75, 115, 160), right, 1, border_radius=10)
-        plot = self._get_background(RESULTS_PLOTS_DIR / "model_comparison.png", right.width - 16, right.height - 44)
-        screen.blit(self._font_sm.render("ACCURACY / F1 / RECALL CHART", True, (130, 235, 255)), (right.left + 12, right.top + 10))
+        screen.blit(self._font_sm.render("OVERALL MODEL PERFORMANCE", True, (130, 235, 255)), (right.left + self._s(12), right.top + self._s(10)))
+        cw, ch = right.width - self._s(16), right.height - self._s(44)
+        sig = json.dumps({n: [live.get(n, {}).get(k) for k in ("trials", "accuracy", "f1", "recall")] for n in ("knn", "svm", "random_forest")} if live else {}, default=str)
+        plot = self._chart_surface(("cmp", sig, cw, ch), lambda: comparison_chart_png(live or {}, cw, ch))
         if plot is not None:
-            screen.blit(plot, (right.left + 8, right.top + 36))
+            screen.blit(plot, (right.left + self._s(8), right.top + self._s(36)))
+
+    def _wrap(self, text: str, max_w: int) -> list[str]:
+        words, lines, cur = text.split(), [], ""
+        for w in words:
+            trial = f"{cur} {w}".strip()
+            if self._font_xs.size(trial)[0] <= max_w or not cur:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = w
+        return lines + ([cur] if cur else [])
 
     def _draw_report_classes(
         self,
@@ -1246,17 +1326,19 @@ class GameRenderer:
             txt = self._font_xs.render(label, True, (255, 255, 255))
             screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
 
+        live = data.live_summary
+        m = live.get(state.selected_model, {}) if live else {}
+        has = bool(m.get("trials"))
         # Left table: per-class precision/recall/f1/support
         left = pygame.Rect(int(width * 0.04), int(height * 0.275), int(width * 0.49), int(height * 0.595))
         pygame.draw.rect(screen, (16, 24, 38), left, border_radius=10)
         pygame.draw.rect(screen, (75, 115, 160), left, 1, border_radius=10)
-        rep = data.classification_reports.get(state.selected_model, {})
-        y = left.top + 14
+        y = left.top + self._s(14)
         screen.blit(
-            self._font_sm.render(f"PER-CLASS METRICS — {state.selected_model.upper()}", True, (130, 235, 255)),
-            (left.left + 14, y),
+            self._font_sm.render(f"PER-CLASS METRICS — {state.selected_model.upper()} (CUMULATIVE)", True, (130, 235, 255)),
+            (left.left + self._s(14), y),
         )
-        y += 30
+        y += self._s(30)
         col_specs = [0.00, 0.42, 0.60, 0.78, 0.99]
         y = self._draw_table_row(
             screen,
@@ -1270,87 +1352,78 @@ class GameRenderer:
                 ("SUPP", col_specs[4], "right"),
             ],
             color=(130, 245, 200),
-            row_h=24,
+            row_h=self._s(24),
         )
-        pygame.draw.line(screen, (60, 88, 125), (left.left + 12, y - 4), (left.right - 12, y - 4), 1)
-        classes = data.classes or ("fist", "open_palm", "pinch", "pointing", "thumbs_up", "two_fingers")
-        for r_idx, cls_name in enumerate(classes):
-            m = rep.get(cls_name, {})
+        pygame.draw.line(screen, (60, 88, 125), (left.left + self._s(12), y - self._s(4)), (left.right - self._s(12), y - self._s(4)), 1)
+        per = m.get("per_gesture", {})
+        row_h = max(self._s(20), min(self._s(27), (left.bottom - y - self._s(40)) // 7))
+        for r_idx, cls_name in enumerate(GESTURE_CLASSES):
+            g = per.get(cls_name, {})
+            sup = int(g.get("total", 0))
+            # Undefined values show N/A, not 0: recall without reference examples, precision without predictions.
             y = self._draw_table_row(
                 screen,
                 left,
                 y,
                 [
                     (cls_name, col_specs[0], "left"),
-                    (f"{m.get('precision', 0):.4f}", col_specs[1], "right"),
-                    (f"{m.get('recall', 0):.4f}", col_specs[2], "right"),
-                    (f"{m.get('f1-score', 0):.4f}", col_specs[3], "right"),
-                    (f"{int(m.get('support', 0))}", col_specs[4], "right"),
+                    (self._fmt(g.get("precision") if has and g.get("predicted", sup) else None), col_specs[1], "right"),
+                    (self._fmt(g.get("recall") if has and sup else None), col_specs[2], "right"),
+                    (self._fmt(g.get("f1") if has and sup else None), col_specs[3], "right"),
+                    (str(sup), col_specs[4], "right"),
                 ],
-                color=(230, 240, 250),
+                color=(230, 240, 250) if sup or not has else (150, 165, 185),
                 stripe=(r_idx % 2 == 0),
-                row_h=27,
+                row_h=row_h,
             )
 
-        macro = rep.get("macro avg", {})
-        if macro:
-            y += 4
-            pygame.draw.line(screen, (60, 88, 125), (left.left + 12, y - 2), (left.right - 12, y - 2), 1)
-            y = self._draw_table_row(
-                screen,
-                left,
-                y + 4,
-                [
-                    (f"MACRO AVG (Acc {rep.get('accuracy', 0):.2%})", col_specs[0], "left"),
-                    (f"{macro.get('precision', 0):.4f}", col_specs[1], "right"),
-                    (f"{macro.get('recall', 0):.4f}", col_specs[2], "right"),
-                    (f"{macro.get('f1-score', 0):.4f}", col_specs[3], "right"),
-                    (f"{int(macro.get('support', 0))}", col_specs[4], "right"),
-                ],
-                color=(255, 230, 120),
-                row_h=26,
-            )
+        y += self._s(4)
+        pygame.draw.line(screen, (60, 88, 125), (left.left + self._s(12), y - self._s(2)), (left.right - self._s(12), y - self._s(2)), 1)
+        acc_txt = self._fmt(m.get("accuracy") if has else None, "pct")
+        y = self._draw_table_row(
+            screen,
+            left,
+            y + self._s(4),
+            [
+                ("MACRO AVG", col_specs[0], "left"),
+                (self._fmt(m.get("precision") if has else None), col_specs[1], "right"),
+                (self._fmt(m.get("recall") if has else None), col_specs[2], "right"),
+                (self._fmt(m.get("f1") if has else None), col_specs[3], "right"),
+                (str(int(m.get("trials", 0))), col_specs[4], "right"),
+            ],
+            color=(255, 230, 120),
+            row_h=self._s(26),
+        )
+        screen.blit(self._font_xs.render(f"ACCURACY {acc_txt}  (n={int(m.get('trials', 0))} scored: {int(m.get('correct', 0) or 0)} correct, {int(m.get('incorrect', 0) or 0)} incorrect incl. {int(m.get('abstentions', 0) or 0)} abstained)", True, (255, 230, 120)), (left.left + self._s(14), y))
 
-        # Right card: Confusion matrix PNG
+        # Right card: Confusion matrix (live)
         right = pygame.Rect(int(width * 0.55), int(height * 0.20), int(width * 0.41), int(height * 0.67))
         pygame.draw.rect(screen, (16, 24, 38), right, border_radius=10)
         pygame.draw.rect(screen, (75, 115, 160), right, 1, border_radius=10)
-        cm_path = RESULTS_PLOTS_DIR / f"cm_{state.selected_model}.png"
-        cm_img = self._get_background(cm_path, right.width - 16, right.height - 40)
-        screen.blit(self._font_sm.render(f"CONFUSION MATRIX ({state.selected_model.upper()})", True, (130, 235, 255)), (right.left + 12, right.top + 10))
+        screen.blit(self._font_sm.render(f"CONFUSION MATRIX ({state.selected_model.upper()})", True, (130, 235, 255)), (right.left + self._s(12), right.top + self._s(10)))
+        cw, ch = right.width - self._s(16), right.height - self._s(40)
+        sig = json.dumps([m.get("trials", 0), m.get("confusion_matrix")])
+        cm_img = self._chart_surface(("cm", state.selected_model, sig, cw, ch),
+                                     lambda: confusion_chart_png(m, state.selected_model, list(GESTURE_CLASSES), cw, ch))
         if cm_img is not None:
-            screen.blit(cm_img, (right.left + 8, right.top + 34))
+            screen.blit(cm_img, (right.left + self._s(8), right.top + self._s(34)))
 
-    def _draw_report_runtime(self, screen: pygame.Surface, width: int, height: int, data: ReportData) -> None:
-        left = pygame.Rect(int(width * 0.04), int(height * 0.20), int(width * 0.45), int(height * 0.67))
-        right = pygame.Rect(int(width * 0.51), int(height * 0.20), int(width * 0.45), int(height * 0.67))
-        for box in (left, right):
-            pygame.draw.rect(screen, (16, 24, 38), box, border_radius=10)
-            pygame.draw.rect(screen, (75, 115, 160), box, 1, border_radius=10)
-
-        y = left.top + 14
-        screen.blit(self._font_md.render("RUNTIME BENCHMARK", True, (130, 235, 255)), (left.left + 14, y))
-        y += 36
-        for k, v in data.runtime_benchmark.items():
-            screen.blit(self._font_sm.render(f"{k}: {v}", True, (225, 238, 250)), (left.left + 14, y))
-            y += 28
-
-        y2 = right.top + 14
-        screen.blit(self._font_md.render("ML PIPELINE & SESSIONS", True, (130, 235, 255)), (right.left + 14, y2))
-        y2 += 34
-        pipeline_lines = [
-            "Landmarks : 21 MediaPipe (x, y, z) = 63 features",
-            "Norm      : Wrist-centered, max-Euclidean scaled",
-            "Geom      : +15 invariant distances & curl ratios (78 total)",
-            "RF Config : 200 trees, max_depth=18, balanced",
-            "SVM Config: RBF kernel, C=5.0 + StandardScaler",
-            "KNN Config: k=7, distance-weighted + StandardScaler",
-            "Live Gate : 3-frame vote, min_votes=2, 0.35s cooldown",
-            "Sessions  : " + ", ".join(f"{k}:{v}" for k, v in sorted(data.session_counts.items())),
-        ]
-        for line in pipeline_lines:
-            screen.blit(self._font_xs.render(line, True, (220, 235, 248)), (right.left + 14, y2))
-            y2 += 24
+    # ------------------------------------------------------------------
+    # Live evaluation: in-game indicator (non-obstructive)
+    # ------------------------------------------------------------------
+    def draw_evaluation_indicator(self, screen: pygame.Surface, live) -> None:
+        """Small corner badge under the webcam preview; never prompts or blocks the player."""
+        width, height = screen.get_size()
+        txt = f"AUTO TEST  |  {len(live.records)} scored"
+        surf = self._font_xs.render(txt, True, (205, 230, 245))
+        w, h = surf.get_width() + 30, surf.get_height() + 6
+        x, y = width - w - 14, 64 + 108 + 6   # directly below the 192x108 webcam preview
+        bg = pygame.Surface((w, h), pygame.SRCALPHA)
+        bg.fill((10, 16, 28, 170))
+        screen.blit(bg, (x, y))
+        dot = (255, 215, 110) if live.hold_progress > 0 else (90, 220, 150)
+        pygame.draw.circle(screen, dot, (x + 12, y + h // 2), 5)
+        screen.blit(surf, (x + 22, y + 3))
 
     # ------------------------------------------------------------------
     # Shared HUD & Overlays

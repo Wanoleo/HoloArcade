@@ -118,10 +118,15 @@ def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:
     cleaned = df.copy()
     cleaned = cleaned[cleaned["label"].isin(GESTURE_CLASSES)]
     cleaned = cleaned.dropna(subset=["session_id", "label", *LANDMARK_COLUMNS])
+    cleaned[list(LANDMARK_COLUMNS)] = cleaned[list(LANDMARK_COLUMNS)].apply(pd.to_numeric, errors="coerce")
+    cleaned = cleaned.dropna(subset=list(LANDMARK_COLUMNS))
+    cleaned = cleaned.drop_duplicates(subset=["label", *LANDMARK_COLUMNS])
 
     feature_values = cleaned[list(LANDMARK_COLUMNS)].to_numpy(dtype=np.float32)
     finite_mask = np.all(np.isfinite(feature_values), axis=1)
     cleaned = cleaned.loc[finite_mask].reset_index(drop=True)
+    points = cleaned[list(LANDMARK_COLUMNS)].to_numpy(dtype=np.float32).reshape(-1, 21, 3)
+    cleaned = cleaned.loc[np.max(np.linalg.norm(points - points[:, :1, :], axis=2), axis=1) >= 1e-6].reset_index(drop=True)
 
     if cleaned.empty:
         raise ValueError("No valid rows remain after cleaning the raw dataset.")

@@ -25,12 +25,11 @@ REPORT_DWELL_SECONDS = 0.65
 
 # Normalized (0..1) UI hitboxes for the Report screen
 TAB_BOXES: tuple[tuple[str, str, tuple[float, float, float, float]], ...] = (
-    ("tab_overview", "1. OVERVIEW", (0.04, 0.115, 0.21, 0.065)),
-    ("tab_classes", "2. PER-CLASS & CM", (0.265, 0.115, 0.23, 0.065)),
-    ("tab_runtime", "3. RUNTIME & PIPELINE", (0.51, 0.115, 0.23, 0.065)),
+    ("tab_overview", "1. OVERVIEW", (0.04, 0.115, 0.30, 0.065)),
+    ("tab_classes", "2. PER-CLASS & CM", (0.355, 0.115, 0.30, 0.065)),
 )
-EXPORT_HTML_BOX = (0.755, 0.115, 0.115, 0.065)
-BACK_HUB_BOX = (0.88, 0.115, 0.085, 0.065)
+EXPORT_HTML_BOX = (0.67, 0.115, 0.165, 0.065)
+BACK_HUB_BOX = (0.85, 0.115, 0.115, 0.065)
 
 MODEL_SELECT_BOXES: tuple[tuple[str, str, tuple[float, float, float, float]], ...] = (
     ("model_random_forest", "RANDOM FOREST", (0.04, 0.20, 0.17, 0.055)),
@@ -53,6 +52,23 @@ class ReportData:
     handedness_counts: dict[str, int] = field(default_factory=dict)
     train_samples: int = 0
     test_samples: int = 0
+    live_summary: dict = field(default_factory=dict)
+    validation_provisional: bool = True
+
+
+def best_performing_model(live: dict | None) -> str | None:
+    """Model with the highest cumulative reference-based accuracy; ties broken by macro F1, then by lower
+    inference latency. None when nothing has been scored. Presentation only: the deployed gameplay
+    classifier (best_model.joblib) is never changed."""
+    scored = [(n, (live or {}).get(n, {})) for n in ("knn", "svm", "random_forest")]
+    scored = [(n, m) for n, m in scored if m.get("trials") and m.get("accuracy") is not None]
+    if not scored:
+        return None
+    def key(item):
+        m = item[1]
+        lat = m.get("average_latency_ms")
+        return (-float(m["accuracy"]), -float(m.get("f1") or 0.0), float(lat) if lat is not None else float("inf"))
+    return min(scored, key=key)[0]
 
 
 def _count_csv_rows(path: Path) -> int:
@@ -76,9 +92,12 @@ def load_report_data(
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         data.selected_model = str(meta.get("selected_model", "random_forest"))
         data.classes = list(meta.get("classes", []))
+        data.validation_provisional = meta.get("selection_provisional", True)
+        if meta.get("validation"):
+            data.comparison_rows = [{"model": n, "accuracy": str(v["accuracy"]), "f1_macro": str(v["f1_macro"]), "latency_ms_per_sample": str(v["latency_ms"]), "precision_macro": "0", "recall_macro": "0"} for n, v in meta["models"].items()]
 
     comp_path = metrics_dir / "model_comparison.csv"
-    if comp_path.exists():
+    if comp_path.exists() and not data.comparison_rows:
         with comp_path.open("r", encoding="utf-8", newline="") as handle:
             data.comparison_rows = list(csv.DictReader(handle))
 
@@ -113,43 +132,63 @@ def _img_data_uri(path: Path) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+def _fmt(value, pct: bool = False) -> str:
+    if value is None:
+        return "N/A"
+    return f"{value:.2%}" if pct else f"{value:.4f}"
+
+
 def export_html_report(
     data: ReportData,
     output_path: Path = PROJECT_ROOT / "results" / "evaluation_report.html",
     plots_dir: Path = RESULTS_PLOTS_DIR,
 ) -> Path:
-    """Export a self-contained HTML report with all metrics and embedded plots."""
-    comp_rows_html = "\n".join(
-        f"<tr><td>{html.escape(r.get('model', '').upper())}</td>"
-        f"<td>{html.escape(r.get('accuracy', ''))}</td>"
-        f"<td>{html.escape(r.get('precision_macro', ''))}</td>"
-        f"<td>{html.escape(r.get('recall_macro', ''))}</td>"
-        f"<td>{html.escape(r.get('f1_macro', ''))}</td>"
-        f"<td>{html.escape(r.get('latency_ms_per_sample', ''))}</td></tr>"
-        for r in data.comparison_rows
-    )
+    """Export the original report layout filled only with current in-memory live-session data.
 
-    plots_html = ""
-    for title, fname in (
-        ("Model Comparison", "model_comparison.png"),
-        ("Confusion Matrix — Random Forest", "cm_random_forest.png"),
-        ("Confusion Matrix — SVM", "cm_svm.png"),
-        ("Confusion Matrix — KNN", "cm_knn.png"),
-    ):
-        uri = _img_data_uri(plots_dir / fname)
-        if uri:
-            plots_html += f'<div class="card"><h3>{title}</h3><img src="{uri}" alt="{title}"/></div>\n'
+    ``plots_dir`` is kept for API compatibility; legacy static plots are never embedded.
+    """
+    from src.config import GESTURE_CLASSES
+    from src.report_charts import comparison_chart_png, confusion_chart_png
 
-    bench_items = "".join(
-        f"<li><strong>{html.escape(str(k))}:</strong> {html.escape(str(v))}</li>"
-        for k, v in data.runtime_benchmark.items()
-    )
-
+    live = data.live_summary or {}
+    names = ("knn", "svm", "random_forest")
+    trials = max((live.get(n, {}).get("trials", 0) for n in names), default=0)
+    best = best_performing_model(live)
+    rows = []
+    for n in names:
+        m = live.get(n, {})
+        has = bool(m.get("trials"))
+        rows.append(f"<tr{' style=\"color:#ffe678\"' if n == best else ''}><td>{html.escape(n.upper())}</td><td>{m.get('trials', 0)}</td>"
+                    f"<td>{_fmt(m.get('accuracy') if has else None, True)}</td>"
+                    f"<td>{_fmt(m.get('precision') if has else None)}</td>"
+                    f"<td>{_fmt(m.get('recall') if has else None)}</td>"
+                    f"<td>{_fmt(m.get('f1') if has else None)}</td>"
+                    f"<td>{_fmt(m.get('average_latency_ms') if has else None)}</td></tr>")
+    runtime = live.get("runtime", {})
+    counters = live.get("counters", {})
+    bench = {
+        "frames_measured": runtime.get("frames", 0),
+        "hand_detection_coverage": _fmt(runtime.get("detection_coverage"), True),
+        "avg_hand_tracker_ms": _fmt(runtime.get("tracking_latency_ms")),
+        **{f"counter_{k}": v for k, v in counters.items()},
+    }
+    bench_items = "".join(f"<li><strong>{html.escape(str(k))}:</strong> {html.escape(str(v))}</li>" for k, v in bench.items())
+    plots = [("Overall Model Performance", comparison_chart_png(live, 800, 500))]
+    for n in names:
+        plots.append((f"Confusion Matrix — {n.upper()} (cumulative)", confusion_chart_png(live.get(n, {}), n, list(GESTURE_CLASSES), 700, 600)))
+    plots_html = "".join(
+        f'<div class="card"><h3>{html.escape(t)}</h3><img src="data:image/png;base64,{base64.b64encode(png).decode("ascii")}" alt="{html.escape(t)}"/></div>'
+        for t, png in plots)
+    cum = live.get("cumulative", {})
+    status = (f"{trials} reference-scored gesture events, cumulative over {cum.get('sessions', 0)} saved gameplay sessions "
+              f"({html.escape(', '.join(f'{g}: {n}' for g, n in sorted((cum.get('games') or {}).items(), key=str)))}; "
+              f"{cum.get('this_session', 0)} from the current session)"
+              if trials else "Not evaluated — no reference-scored gesture events saved yet")
     doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>HoloArcade — ML Model Evaluation Report</title>
+<title>HoloArcade — Live Gameplay Model Evaluation Report</title>
 <style>
   body {{ font-family: Segoe UI, Arial, sans-serif; background: #0b101a; color: #e8f0fa; margin: 28px; }}
   h1, h2 {{ color: #6ee7ff; }}
@@ -162,21 +201,24 @@ def export_html_report(
 </style>
 </head>
 <body>
-  <h1>HoloArcade — ML Model Evaluation Report</h1>
+  <h1>HoloArcade — Live Gameplay Model Evaluation Report</h1>
   <div class="card">
-    <p><strong>Selected Best Model:</strong> {html.escape(data.selected_model.upper())} &nbsp;|&nbsp;
-       <strong>Total Raw Samples:</strong> {data.total_raw_samples} &nbsp;|&nbsp;
-       <strong>Train / Test Split:</strong> {data.train_samples} / {data.test_samples}</p>
+    <p><strong>Best Performing Model:</strong> {html.escape(best.upper() if best else "N/A (not evaluated yet)")} &nbsp;|&nbsp;
+       <strong>Training Samples:</strong> {data.total_raw_samples} &nbsp;|&nbsp;
+       <strong>Live Evaluation:</strong> {status}</p>
+    <p>Metrics are agreement with an automatic template-based reference evaluator built from the labeled training
+       recordings. Its labels are estimated, not human-verified ground truth; ambiguous or dissimilar gesture events
+       are rejected and not scored. Classifier outputs below 0.50 confidence count as abstentions.</p>
   </div>
   <div class="card">
-    <h2>Model Comparison</h2>
+    <h2>Model Comparison (cumulative)</h2>
     <table>
-      <tr><th>Model</th><th>Accuracy</th><th>Macro Precision</th><th>Macro Recall</th><th>Macro F1</th><th>Latency (ms)</th></tr>
-      {comp_rows_html}
+      <tr><th>Model</th><th>Scored</th><th>Accuracy</th><th>Macro Precision</th><th>Macro Recall</th><th>Macro F1</th><th>Latency (ms)</th></tr>
+      {"".join(rows)}
     </table>
   </div>
   <div class="card">
-    <h2>Runtime Benchmark</h2>
+    <h2>Runtime Benchmark &amp; Evaluation Counters (current session; scored totals cumulative)</h2>
     <ul>{bench_items}</ul>
   </div>
   <div class="grid">{plots_html}</div>
@@ -192,7 +234,7 @@ def export_html_report(
 class ReportState:
     """Interactive UI state for the in-app Report & Evaluation dashboard."""
 
-    active_tab: str = "overview"  # "overview" | "classes" | "runtime"
+    active_tab: str = "overview"  # "overview" | "classes"
     selected_model: str = "random_forest"
     hovered_target: str | None = None
     dwell_target: str | None = None
@@ -239,9 +281,6 @@ class HoloReportScreen:
         elif btn_id == "tab_classes":
             st.active_tab = "classes"
             st.status_message = "Viewing Per-Class Metrics & Confusion Matrices."
-        elif btn_id == "tab_runtime":
-            st.active_tab = "runtime"
-            st.status_message = "Viewing Runtime Benchmark & Feature Pipeline."
         elif btn_id.startswith("model_"):
             st.selected_model = btn_id[6:]
             st.status_message = f"Showing {st.selected_model.upper()} metrics & confusion matrix."
@@ -306,3 +345,16 @@ class HoloReportScreen:
             self._activate(hovered)
 
         return st
+
+
+def export_offline_validation(models_dir: Path = MODELS_DIR, output_path: Path = PROJECT_ROOT / "results" / "offline_validation.html") -> Path:
+    """Export grouped-validation metadata separately from gameplay reports."""
+    metadata = json.loads((models_dir / "model_metadata.json").read_text(encoding="utf-8"))
+    payload = html.escape(json.dumps(metadata, indent=2))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text("<!doctype html><meta charset='utf-8'><title>Offline validation</title><h1>Offline grouped validation</h1><p>Session grouping may be provisional. This is not live gameplay accuracy.</p><pre>" + payload + "</pre>", encoding="utf-8")
+    return output_path
+
+
+if __name__ == "__main__":
+    print(export_offline_validation())

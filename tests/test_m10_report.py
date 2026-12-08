@@ -13,8 +13,10 @@ from src.renderer import GameRenderer
 from src.report_view import (
     BACK_HUB_BOX,
     MODEL_SELECT_BOXES,
+    EXPORT_HTML_BOX,
     TAB_BOXES,
     HoloReportScreen,
+    best_performing_model,
     export_html_report,
     load_report_data,
 )
@@ -68,7 +70,7 @@ class TestModelReportView(unittest.TestCase):
             rep = HoloReportScreen()
 
             renderer.render_hub(screen, cam, pred, (0.5, 0.82), "report", 30.0, "best_model.joblib")
-            for tab in ("overview", "classes", "runtime"):
+            for tab in ("overview", "classes"):
                 rep.state.active_tab = tab
                 renderer.render_report(
                     screen,
@@ -82,6 +84,29 @@ class TestModelReportView(unittest.TestCase):
                 )
         finally:
             pygame.quit()
+
+    def test_best_performing_model_ranking(self) -> None:
+        def m(acc, f1, ms, n=10):
+            return {"trials": n, "accuracy": acc, "f1": f1, "average_latency_ms": ms}
+        self.assertIsNone(best_performing_model({}))
+        self.assertIsNone(best_performing_model({"knn": {"trials": 0, "accuracy": None}}))
+        self.assertEqual(best_performing_model({"knn": m(.90, .8, 9), "svm": m(.92, .7, 2), "random_forest": m(.70, .9, 30)}), "svm")
+        # accuracy tie -> macro F1
+        self.assertEqual(best_performing_model({"knn": m(.90, .85, 9), "svm": m(.90, .80, 2), "random_forest": m(.70, .9, 30)}), "knn")
+        # accuracy and F1 tie -> lower latency
+        self.assertEqual(best_performing_model({"knn": m(.90, .85, 9), "svm": m(.90, .85, 2), "random_forest": m(.90, .85, 30)}), "svm")
+        # recalculated when new observations change the cumulative metrics
+        self.assertEqual(best_performing_model({"knn": m(.95, .9, 9, 12), "svm": m(.92, .9, 2, 12)}), "knn")
+
+    def test_two_tabs_only_and_buttons_fit_without_overlap(self) -> None:
+        self.assertEqual([t[0] for t in TAB_BOXES], ["tab_overview", "tab_classes"])
+        boxes = [t[2] for t in TAB_BOXES] + [EXPORT_HTML_BOX, BACK_HUB_BOX]
+        for a, b in zip(boxes, boxes[1:]):
+            self.assertLess(a[0] + a[2], b[0])
+        self.assertLessEqual(boxes[-1][0] + boxes[-1][2], 0.97)
+        rep = HoloReportScreen()
+        rep._activate("tab_classes"); self.assertEqual(rep.state.active_tab, "classes")
+        rep._activate("tab_runtime"); self.assertEqual(rep.state.active_tab, "classes")   # no third tab
 
 
 if __name__ == "__main__":
